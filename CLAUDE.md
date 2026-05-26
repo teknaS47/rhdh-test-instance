@@ -41,6 +41,21 @@ make deploy-helm VERSION=1.9 NAMESPACE=rhdh
 # Helm with orchestrator
 make deploy-helm VERSION=1.9 ORCH=true
 
+# Helm with New Frontend System
+make deploy-helm VERSION=1.9 NAMESPACE=rhdh-nfs NFS=true
+
+# Helm with Lightspeed AI assistant
+make deploy-helm VERSION=next LIGHTSPEED=true
+
+# Helm with Scorecard
+make deploy-helm VERSION=next SCORECARD=true
+
+# Helm with PR image
+make deploy-helm VERSION=1.9 RHDH_IMAGE=quay.io/rhdh-community/rhdh:pr-1234
+
+# Helm with ALL optional components
+make deploy-helm VERSION=next ALL=true
+
 # Operator deployment (requires install-operator first)
 make install-operator VERSION=1.9
 make deploy-operator VERSION=1.9
@@ -70,13 +85,18 @@ make url       # Print the RHDH portal URL
 | `NAMESPACE` | `rhdh` | OpenShift namespace for RHDH |
 | `VERSION` | `1.9` | RHDH version (supports `1.9`, `1.9-190-CI`, `next`) |
 | `ORCH` | `false` | Enable Orchestrator components |
+| `NFS` | `false` | Enable New Frontend System (sets `APP_CONFIG_app_packageName=app-next`) |
+| `LIGHTSPEED` | `false` | Enable Lightspeed AI assistant plugin |
+| `SCORECARD` | `false` | Enable Scorecard plugin (health/compliance KPIs) |
+| `ALL` | `false` | Enable all optional components (orchestrator, NFS, lightspeed, scorecard) |
+| `RHDH_IMAGE` | (empty) | Override RHDH container image (e.g., `quay.io/rhdh-community/rhdh:pr-1234`) |
 | `CATALOG_INDEX_TAG` | auto-detected | Plugin catalog index tag |
 
 ## Architecture
 
 ```
 deploy.sh (entry point)
-├── Parses args: method (helm/operator), version, namespace, --with-orchestrator
+├── Parses args: method (helm/operator), version, namespace, --with-orchestrator, --with-nfs, --with-lightspeed, --with-scorecard, --all
 ├── Sources secrets from .env (local) or Vault (CI)
 ├── Deploys Keycloak via utils/keycloak/keycloak-deploy.sh
 ├── Creates namespace and app-config ConfigMap from config/
@@ -99,6 +119,9 @@ deploy.sh (entry point)
 3. `config/app-config-rhdh.yaml` configures RHDH with OIDC auth pointing to Keycloak and catalog entity locations from GitHub.
 4. For Helm: the RHDH chart is installed with dynamic plugins config. For Operator: a Backstage CR is applied referencing the ConfigMaps.
 5. When `ORCH=true`, orchestrator plugins are merged into `dynamic-plugins.yaml` and serverless operators are installed.
+6. When `LIGHTSPEED=true`, lightspeed plugins are merged from `config/lightspeed-dynamic-plugins.yaml`.
+7. When `SCORECARD=true`, scorecard plugins (OCI-based from export-overlays) are merged from `config/scorecard-dynamic-plugins.yaml`.
+8. When `ALL=true`, all optional components are enabled at once.
 
 ### Secrets
 

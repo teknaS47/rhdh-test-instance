@@ -108,12 +108,14 @@ deploy_keycloak() {
   helm repo add bitnami https://charts.bitnami.com/bitnami --force-update
   helm repo update
 
+  export KEYCLOAK_HOSTNAME="${_KEYCLOAK_RELEASE_NAME}-${NAMESPACE}.${CLUSTER_ROUTER_BASE}"
+
   echo "Deploying Keycloak via Helm..."
   helm upgrade --install "${_KEYCLOAK_RELEASE_NAME}" bitnami/keycloak \
     --namespace "${NAMESPACE}" \
     --values <(envsubst < "${_KEYCLOAK_VALUES_FILE}")
 
-  echo "Creating OpenShift Route (HTTP, no TLS)..."
+  echo "Creating OpenShift Route (TLS edge termination)..."
   oc apply -f - --namespace="${NAMESPACE}" <<EOF
 apiVersion: route.openshift.io/v1
 kind: Route
@@ -130,6 +132,9 @@ spec:
     weight: 100
   port:
     targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
   wildcardPolicy: None
 EOF
 
@@ -180,7 +185,7 @@ config_secrets_for_keycloak_plugins() {
   fi
 
   # Populate the globals consumed by create_users_and_groups_keycloak.
-  KEYCLOAK_URL="http://${keycloak_host}"
+  KEYCLOAK_URL="https://${keycloak_host}"
 
   # ---- Wait for Keycloak API ----
   local check_url="${KEYCLOAK_URL}/realms/master"
@@ -370,9 +375,9 @@ create_users_and_groups_keycloak() {
       local username user_payload groups user_id
       username=$(echo "$user_json" | jq -r '.username')
       groups=$(echo "$user_json" | jq -r '.groups // [] | join(",")')
-      # Inject the runtime-generated password; credentials are not stored in users.json.
+      # Use credentials from users.json if present, otherwise inject the generated password.
       user_payload=$(echo "$user_json" | jq -c --arg pw "${USER_PASSWORD}" \
-        'del(.groups) | .credentials = [{"type":"password","value":$pw,"temporary":false}]')
+        'del(.groups) | if .credentials then . else .credentials = [{"type":"password","value":$pw,"temporary":false}] end')
 
       if ! _keycloak_api_call POST "${KEYCLOAK_URL}/admin/realms/rhdh/users" \
           "$user_payload" "Create user '${username}'" >/dev/null; then

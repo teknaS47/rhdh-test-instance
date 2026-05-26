@@ -27,6 +27,4 @@
             signIn:
               resolvers:
                 - resolver: emailLocalPartMatchingUserEntityName
-        guest:
-          dangerouslyAllowOutsideDevelopment: false
     signInPage: oidc

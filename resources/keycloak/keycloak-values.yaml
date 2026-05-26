@@ -69,14 +69,14 @@ resources:
 extraEnvVars:
   - name: KEYCLOAK_ADMIN
     value: admin
+  - name: KC_HOSTNAME
+    value: 'https://${KEYCLOAK_HOSTNAME}'
   - name: KC_HOSTNAME_STRICT
-    value: 'false'
-  - name: KC_HOSTNAME_STRICT_HTTPS
     value: 'false'
   - name: KC_HTTP_ENABLED
     value: 'true'
-  - name: KC_PROXY
-    value: 'edge'
+  - name: KC_PROXY_HEADERS
+    value: 'xforwarded'
   - name: JAVA_OPTS_APPEND
     value: '-Djava.net.preferIPv4Stack=true -Xms256m -Xmx512m'
 

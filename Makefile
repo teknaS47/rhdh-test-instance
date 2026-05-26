@@ -1,20 +1,56 @@
 NAMESPACE ?= rhdh
-VERSION ?= 1.9
-ORCH ?= false
+VERSION ?= 1.10
+ORCH ?=
 PLUGINS ?=
+NFS ?=
+LIGHTSPEED ?=
+SCORECARD ?=
+ALL ?=
 USE_CONTAINER ?= false
 CATALOG_INDEX_TAG ?=
+RHDH_IMAGE ?=
 RUNNER_IMAGE ?= quay.io/rhdh-community/rhdh-e2e-runner:main
+OPERATOR_NAMESPACE ?= rhdh-operator-system
 
 export CATALOG_INDEX_TAG
+export RHDH_IMAGE
+export OPERATOR_NAMESPACE
 
 # Build deploy flags
+# ALL=true enables all optional components; use ORCH=false etc. to exclude specific ones
+# Individual flags (ORCH, NFS, LIGHTSPEED, SCORECARD) can be set independently
 DEPLOY_FLAGS = --namespace $(NAMESPACE)
+
+ifeq ($(ALL),true)
+DEPLOY_FLAGS += --all
+ifeq ($(ORCH),false)
+DEPLOY_FLAGS += --no-orchestrator
+endif
+ifeq ($(NFS),false)
+DEPLOY_FLAGS += --no-nfs
+endif
+ifeq ($(LIGHTSPEED),false)
+DEPLOY_FLAGS += --no-lightspeed
+endif
+ifeq ($(SCORECARD),false)
+DEPLOY_FLAGS += --no-scorecard
+endif
+else
 ifeq ($(ORCH),true)
 DEPLOY_FLAGS += --with-orchestrator
 endif
 ifneq ($(PLUGINS),)
 DEPLOY_FLAGS += --plugins $(PLUGINS)
+endif
+ifeq ($(NFS),true)
+DEPLOY_FLAGS += --with-nfs
+endif
+ifeq ($(LIGHTSPEED),true)
+DEPLOY_FLAGS += --with-lightspeed
+endif
+ifeq ($(SCORECARD),true)
+DEPLOY_FLAGS += --with-scorecard
+endif
 endif
 
 # ── Deploy ────────────────────────────────────────────────────────────────────
@@ -28,8 +64,12 @@ else
 	./deploy.sh helm $(VERSION) $(DEPLOY_FLAGS)
 endif
 
-install-operator: ## Install RHDH operator on cluster (one-time, runs in container)
-	$(MAKE) run-in-runner CMD="source operator/install-operator.sh $(VERSION)"
+install-operator: ## Install RHDH operator on cluster (USE_CONTAINER=true to run in container)
+ifeq ($(USE_CONTAINER),true)
+	$(MAKE) run-in-runner CMD="bash operator/install-operator.sh $(VERSION)"
+else
+	bash operator/install-operator.sh $(VERSION)
+endif
 
 deploy-operator: ## Deploy RHDH instance via Operator (ORCH=1 for orchestrator, USE_CONTAINER=1 to run in container)
 ifeq ($(USE_CONTAINER),true)
@@ -40,7 +80,7 @@ endif
 
 # ── Cleanup ───────────────────────────────────────────────────────────────────
 
-.PHONY: undeploy-helm undeploy-operator undeploy-infra undeploy-plugins clean
+.PHONY: undeploy-helm undeploy-operator undeploy-infra undeploy-plugins uninstall-operator clean
 
 undeploy-helm: ## Uninstall Helm RHDH release and all cluster resources (PLUGINS=keycloak,lighthouse to also teardown plugin infra)
 ifdef PLUGINS
@@ -65,7 +105,11 @@ endif
 undeploy-infra: ## Uninstall orchestrator infra chart
 	helm uninstall orchestrator-infra -n $(NAMESPACE) || true
 
-clean: ## Delete the entire namespace (removes everything)
+uninstall-operator: ## Uninstall the RHDH operator (deletes the operator namespace)
+	oc delete project $(OPERATOR_NAMESPACE) --ignore-not-found
+	@echo "Operator uninstalled. RHDH CRDs may linger until all Backstage CRs are removed."
+
+clean: ## Delete the entire deployment namespace (does NOT uninstall the operator)
 	oc delete project $(NAMESPACE) --ignore-not-found
 
 # ── Status ────────────────────────────────────────────────────────────────────

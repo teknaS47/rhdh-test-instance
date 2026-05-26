@@ -212,6 +212,8 @@ This section guides users through deploying an RHDH test instance via the GitHub
 | `config/dynamic-plugins.yaml` | Plugin enablement — lists packages to load and their configuration. Includes `dynamic-plugins.default.yaml` for defaults. |
 | `config/rhdh-secrets.yaml` | Kubernetes Secret template with env vars. Variables substituted at deploy time. |
 | `config/orchestrator-dynamic-plugins.yaml` | Orchestrator plugins, auto-merged when `ORCH=true`. Do not manually merge. |
+| `config/lightspeed-dynamic-plugins.yaml` | Lightspeed plugins, auto-merged when `LIGHTSPEED=true`. Do not manually merge. |
+| `config/scorecard-dynamic-plugins.yaml` | Scorecard plugins (OCI from export-overlays), auto-merged when `SCORECARD=true`. Do not manually merge. |
 | `helm/value_file.yaml` | Helm chart value overrides (resource limits, replicas, etc.) |
 | `operator/subscription.yaml` | Backstage CR for operator deployments |
 

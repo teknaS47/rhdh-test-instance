@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 set -e
 
 # Default values
@@ -7,14 +7,21 @@ installation_method=""
 CV=""
 github=0 # by default don't use the Github repo unless the chart doesn't exist in the OCI registry
 WITH_ORCHESTRATOR=0
+WITH_NFS=0
+WITH_LIGHTSPEED=0
+WITH_SCORECARD=0
 
 # Parse arguments
 if [[ $# -lt 2 ]]; then
-    echo "Usage: $0 <installation-method> <version> [--namespace <ns>] [--with-orchestrator]"
+    echo "Usage: $0 <installation-method> <version> [--namespace <ns>] [--with-orchestrator] [--with-nfs] [--with-lightspeed] [--with-scorecard] [--all] [--plugins <list>]"
     echo "Installation methods: helm, operator"
     echo "Options:"
     echo "  --namespace <ns>       Deploy to specified namespace (default: rhdh)"
     echo "  --with-orchestrator    Deploy with orchestrator support"
+    echo "  --with-nfs             Enable New Frontend System (app-next)"
+    echo "  --with-lightspeed      Enable Lightspeed AI assistant plugin"
+    echo "  --with-scorecard       Enable Scorecard plugin"
+    echo "  --all                  Enable all optional components"
     echo "  --plugins <list>       Deploy with plugins support (default: none)"
     echo "Examples:"
     echo "  $0 helm 1.5-171-CI"
@@ -22,6 +29,8 @@ if [[ $# -lt 2 ]]; then
     echo "  $0 operator 1.5"
     echo "  $0 helm 1.9 --with-orchestrator"
     echo "  $0 helm 1.9 --namespace rhdh-helm --with-orchestrator"
+    echo "  $0 helm 1.9 --namespace rhdh-nfs --with-nfs"
+    echo "  $0 helm next --all"
     echo "  $0 helm 1.9 --plugins keycloak,lighthouse"
     exit 1
 fi
@@ -46,15 +55,57 @@ while [[ $# -gt 0 ]]; do
             PLUGINS="$2"
             shift 2
             ;;
+        --with-nfs)
+            WITH_NFS=1
+            echo "New Frontend System (NFS) enabled"
+            shift
+            ;;
+        --with-lightspeed)
+            WITH_LIGHTSPEED=1
+            echo "Lightspeed plugin enabled"
+            shift
+            ;;
+        --with-scorecard)
+            WITH_SCORECARD=1
+            echo "Scorecard plugin enabled"
+            shift
+            ;;
+        --all)
+            WITH_ORCHESTRATOR=1
+            WITH_NFS=1
+            WITH_LIGHTSPEED=1
+            WITH_SCORECARD=1
+            echo "All optional components enabled"
+            shift
+            ;;
+        --no-orchestrator)
+            WITH_ORCHESTRATOR=0
+            shift
+            ;;
+        --no-nfs)
+            WITH_NFS=0
+            shift
+            ;;
+        --no-lightspeed)
+            WITH_LIGHTSPEED=0
+            shift
+            ;;
+        --no-scorecard)
+            WITH_SCORECARD=0
+            shift
+            ;;
         *)
             echo "Error: Unknown option: $1"
-            echo "Usage: $0 <installation-method> <version> [--namespace <ns>] [--with-orchestrator]"
+            echo "Usage: $0 <installation-method> <version> [--namespace <ns>] [--with-orchestrator] [--with-nfs] [--with-lightspeed] [--with-scorecard] [--all] [--plugins <list>] [--no-<component>]"
             exit 1
             ;;
     esac
 done
 
 export WITH_ORCHESTRATOR
+export WITH_NFS
+export WITH_LIGHTSPEED
+export WITH_SCORECARD
 
 # Validate installation method
 if [[ "$installation_method" != "helm" && "$installation_method" != "operator" ]]; then
@@ -101,12 +152,12 @@ if [[ -n "${PLUGINS:-}" ]]; then
     main "$PLUGINS"
 fi
 
-# If no auth plugin set IS_AUTH_ENABLED=true, mount the guest auth ConfigMap.
-if [[ "${IS_AUTH_ENABLED}" != "true" ]]; then
-    export GUEST_AUTH_CONFIG_MAP_ENTRY="        - name: app-config-guest-auth"
-else
-    export GUEST_AUTH_CONFIG_MAP_ENTRY=""
+if [[ "${WITH_ORCHESTRATOR}" == "1" ]]; then
+    _append_plugin_dynamic_config "${PWD}/config/orchestrator-dynamic-plugins.yaml" "Orchestrator"
 fi
+
+# Guest login is disabled; Keycloak OIDC is the sole auth provider.
+export GUEST_AUTH_CONFIG_MAP_ENTRY=""
 
 if [[ "$installation_method" == "helm" ]]; then
     source helm/deploy.sh "$namespace" "$version"
